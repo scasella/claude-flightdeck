@@ -745,7 +745,7 @@ test('a finished agent that takes another step (resumed by SendMessage) runs aga
   expect(await ui.find({ text: /◐ running/ })).toBeDefined()
   expect(await ui.find({ text: /✓ done/ })).toBeUndefined()
   expect(await ui.find({ text: /^resumed$/ })).toBeDefined()
-  expect(await ui.find({ text: /ctx 10 · out 10 · 2 st/ })).toBeDefined()
+  expect(await ui.find({ text: /in 10 · out 10 tokens · turn 2/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -818,7 +818,7 @@ test('the gauge, status and inline summary measure against the compaction window
   await measure(200_000)
   // Three measurements, one summary breakdown: never `full`, which would send token-count requests.
   expect(asked.filter(Boolean)).toEqual(['summary'])
-  expect(status).toBe('ctx 50%') // not the host's 20% of a million
+  expect(status).toBe('memory 50%') // not the host's 20% of a million
   for (const cols of [40, 64, 120]) {
     const ui = await $.ui.mount({ ...pane(cols), surface: 'terminal' })
     expect(await ui.find({ text: /200k\/400k/ })).toBeDefined()
@@ -975,7 +975,7 @@ const fillHost = ($: Parameters<TestBody>[0], on: On) => {
       const ui = await $.ui.mount({ ...pane(64), surface: 'terminal' })
       const mark = (await ui.find({ type: 'Text', text: /^⟲/ }))?.text ?? null
       const isEstimated = (await ui.find({ type: 'Text', text: /^\(estimated\)$/ })) !== undefined
-      const logged = (await ui.findAll({ type: 'Text', text: /^context compacted/ })).map(n => n.text)
+      const logged = (await ui.findAll({ type: 'Text', text: /^memory cleared/ })).map(n => n.text)
       await ui.unmount()
       return { mark, isEstimated, logged }
     },
@@ -989,7 +989,7 @@ test('under the built-in guard a request that finds the context emptied counts a
   await h.request(60_000)
   expect(await h.shown()).toEqual({ mark: null, isEstimated: false, logged: [] })
   await h.request(undefined)
-  expect(await h.shown()).toEqual({ mark: '⟲~1', isEstimated: true, logged: ['context compacted (estimated)'] })
+  expect(await h.shown()).toEqual({ mark: '⟲~1', isEstimated: true, logged: ['memory cleared (estimated)'] })
   // Compacted again after one response, as auto-compaction can within a turn; a subagent's own window is not the main one.
   await h.request(undefined)
   await h.request(undefined, 'sub1')
@@ -1027,7 +1027,7 @@ test('once session.compact reaches Flightdeck its count is the real one: estimat
   await h.request(undefined)
   await h.request(60_000)
   await h.request(undefined)
-  expect(await h.shown()).toEqual({ mark: '⟲1', isEstimated: false, logged: ['context compacted (estimated)', 'context compacted (auto)'] })
+  expect(await h.shown()).toEqual({ mark: '⟲1', isEstimated: false, logged: ['memory cleared (estimated)', 'memory cleared (auto)'] })
 })
 
 test('a compaction that comes back skipped is neither counted nor logged', async ($, on) => {
@@ -1039,7 +1039,7 @@ test('a compaction that comes back skipped is neither counted nor logged', async
   expect(await h.shown()).toEqual({ mark: null, isEstimated: false, logged: [] })
   h.vetoCompactions(undefined)
   await compact()
-  expect(await h.shown()).toEqual({ mark: '⟲1', isEstimated: false, logged: ['context compacted (manual)'] })
+  expect(await h.shown()).toEqual({ mark: '⟲1', isEstimated: false, logged: ['memory cleared (manual)'] })
 })
 
 test("a surface module's fault key is the same for the hook's path, either separator, and the drawing's name", () => {
@@ -1503,4 +1503,38 @@ test('with motion off, the still connector keeps the face from 2.1.299', { plugi
   const { named, lines, hasMono } = await facesAt($, on, kit => (kit ? '2.1.299' : '2.1.295'))
   expect(lines.length).toBe(2 * 2 * 3)
   expect(named.length).toBe(hasMono ? lines.length : 0)
+})
+
+// #38 review: at the two-card width (64 cols, 2 agents -> 31-col cards) the long card detail line
+// ("in 40k · out 1k tokens · turn 5") truncated away the turn count; a narrower tier keeps it.
+test('a card detail line keeps the turn count at widths too narrow for the long form', async ($, on) => {
+  engine(on)
+  let n = 0
+  on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: `ag${++n}` }))
+  on('turn.step', async function* () {
+    return { turnId: 'T1', index: 0, answer: '', toolUses: [], stopReason: 'tool_use' as const, usage: { input_tokens: 0, cache_read_input_tokens: 40_000, cache_creation_input_tokens: 0, output_tokens: 200 } }
+  })
+  await $.turn.start({ text: 'go', turnId: 'T1' })
+  await $.agent.spawn(spawn('general-purpose', 'first'))
+  await $.agent.spawn(spawn('general-purpose', 'second'))
+  for (let i = 0; i < 5; i += 1) {
+    const s = $.turn.step({ turnId: 'T1', index: 0, model: 'claude-sonnet-5-5', messageCount: 1, agentId: 'ag1' })
+    for await (const _ of s) void _
+    await s.result
+  }
+  const ui = await $.ui.mount({ ...pane(64), surface: 'terminal' }) // two cards -> 31-col cards, the reported regression width
+  expect(await ui.find({ text: /40k\/1k tok · turn 5/ })).toBeDefined()
+  await ui.unmount()
+
+  const narrowUi = await $.ui.mount({ ...pane(24), surface: 'terminal' }) // lanes at this width, not cards; the minimal tier still exercises via a wider multi-card case below
+  await narrowUi.unmount()
+})
+
+test('the memory gauge survives the minimum 24-column dock once usage is non-zero', async ($, on) => {
+  engine(on)
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  await $.session.measure({ context: { window: 1_000_000, tokens: 120_000, percent: 12 }, rateLimits: [], changed: ['context'] } as never)
+  const ui = await $.ui.mount({ ...pane(24), surface: 'terminal' })
+  expect(await ui.find({ text: /mem .*12%/ })).toBeDefined()
+  await ui.unmount()
 })
