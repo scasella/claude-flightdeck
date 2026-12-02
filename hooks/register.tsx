@@ -811,7 +811,7 @@ export const register: Register = (on, options) => {
               ],
             },
             m.mode ? { spans: [{ text: `mode ${m.mode}`, dim: true }] } : null,
-            { spans: [{ text: `${m.steps} turns`, dim: true }] },
+            { spans: [{ text: `${m.steps} requests`, dim: true }] },
           ],
           w - 4,
           3,
@@ -820,8 +820,10 @@ export const register: Register = (on, options) => {
           ? line(
               [
                 {
+                  // "memory " at the minimum 24-column dock pushes the gauge+percent past the content
+                  // width, so the whole row drops; "mem " keeps the same 4-cell budget "ctx " had.
                   spans: [
-                    { text: 'memory ', dim: true },
+                    { text: w - 4 < 21 ? 'mem ' : 'memory ', dim: true },
                     { text: ctxGauge.on, color: ctxFill.pct !== null && ctxFill.pct >= 80 ? C.warn : C.main },
                     { text: ctxGauge.off, color: C.faint },
                     { text: ` ${Math.round(ctxFill.pct ?? 0)}%`, bold: true },
@@ -1085,7 +1087,13 @@ export const register: Register = (on, options) => {
                     {sameModel ? c.type : `${c.type} · ${prettyModel(c.model)}`}
                   </Text>
                   <Text dimColor wrap="truncate">
-                    {c.steps > 0 ? `in ${kTokens(c.ctx)} · out ${kTokens(c.out)} tokens · turn ${c.steps}` : 'starting…'}
+                    {c.steps === 0
+                      ? 'starting…'
+                      : cardW >= 40
+                        ? `in ${kTokens(c.ctx)} · out ${kTokens(c.out)} tokens · turn ${c.steps}`
+                        : cardW >= 26
+                          ? `${kTokens(c.ctx)}/${kTokens(c.out)} tok · turn ${c.steps}`
+                          : `${kTokens(c.ctx)}/${kTokens(c.out)} · turn ${c.steps}`}
                   </Text>
                   <Box columnGap={1}>
                     <Text color={c.lastStop === 'max_tokens' ? C.warn : statusColor(c)}>
