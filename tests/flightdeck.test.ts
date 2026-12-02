@@ -745,7 +745,7 @@ test('a finished agent that takes another step (resumed by SendMessage) runs aga
   expect(await ui.find({ text: /◐ running/ })).toBeDefined()
   expect(await ui.find({ text: /✓ done/ })).toBeUndefined()
   expect(await ui.find({ text: /^resumed$/ })).toBeDefined()
-  expect(await ui.find({ text: /ctx 10 · out 10 · 2 st/ })).toBeDefined()
+  expect(await ui.find({ text: /in 10 · out 10 tokens · turn 2/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -818,7 +818,7 @@ test('the gauge, status and inline summary measure against the compaction window
   await measure(200_000)
   // Three measurements, one summary breakdown: never `full`, which would send token-count requests.
   expect(asked.filter(Boolean)).toEqual(['summary'])
-  expect(status).toBe('ctx 50%') // not the host's 20% of a million
+  expect(status).toBe('memory 50%') // not the host's 20% of a million
   for (const cols of [40, 64, 120]) {
     const ui = await $.ui.mount({ ...pane(cols), surface: 'terminal' })
     expect(await ui.find({ text: /200k\/400k/ })).toBeDefined()
@@ -975,7 +975,7 @@ const fillHost = ($: Parameters<TestBody>[0], on: On) => {
       const ui = await $.ui.mount({ ...pane(64), surface: 'terminal' })
       const mark = (await ui.find({ type: 'Text', text: /^⟲/ }))?.text ?? null
       const isEstimated = (await ui.find({ type: 'Text', text: /^\(estimated\)$/ })) !== undefined
-      const logged = (await ui.findAll({ type: 'Text', text: /^context compacted/ })).map(n => n.text)
+      const logged = (await ui.findAll({ type: 'Text', text: /^memory cleared/ })).map(n => n.text)
       await ui.unmount()
       return { mark, isEstimated, logged }
     },
@@ -989,7 +989,7 @@ test('under the built-in guard a request that finds the context emptied counts a
   await h.request(60_000)
   expect(await h.shown()).toEqual({ mark: null, isEstimated: false, logged: [] })
   await h.request(undefined)
-  expect(await h.shown()).toEqual({ mark: '⟲~1', isEstimated: true, logged: ['context compacted (estimated)'] })
+  expect(await h.shown()).toEqual({ mark: '⟲~1', isEstimated: true, logged: ['memory cleared (estimated)'] })
   // Compacted again after one response, as auto-compaction can within a turn; a subagent's own window is not the main one.
   await h.request(undefined)
   await h.request(undefined, 'sub1')
@@ -1027,7 +1027,7 @@ test('once session.compact reaches Flightdeck its count is the real one: estimat
   await h.request(undefined)
   await h.request(60_000)
   await h.request(undefined)
-  expect(await h.shown()).toEqual({ mark: '⟲1', isEstimated: false, logged: ['context compacted (estimated)', 'context compacted (auto)'] })
+  expect(await h.shown()).toEqual({ mark: '⟲1', isEstimated: false, logged: ['memory cleared (estimated)', 'memory cleared (auto)'] })
 })
 
 test('a compaction that comes back skipped is neither counted nor logged', async ($, on) => {
@@ -1039,7 +1039,7 @@ test('a compaction that comes back skipped is neither counted nor logged', async
   expect(await h.shown()).toEqual({ mark: null, isEstimated: false, logged: [] })
   h.vetoCompactions(undefined)
   await compact()
-  expect(await h.shown()).toEqual({ mark: '⟲1', isEstimated: false, logged: ['context compacted (manual)'] })
+  expect(await h.shown()).toEqual({ mark: '⟲1', isEstimated: false, logged: ['memory cleared (manual)'] })
 })
 
 test("a surface module's fault key is the same for the hook's path, either separator, and the drawing's name", () => {
