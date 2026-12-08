@@ -69,6 +69,7 @@ import {
   promptLine,
   handbackOf,
   adviceLine,
+  commandConsult,
   receiptOf,
   recordCheck,
   settleCheck,
@@ -501,8 +502,15 @@ export const register: Register = (on, options) => {
 
   on('tool.call', async ($, e, next) => {
     callLoop.set(e.tool_use_id, e.agentId ?? null)
+    // A shell command matching architectCommands (another agent's CLI) is a consult while it runs.
+    const consultVia = e.tool === 'Bash' ? commandConsult(cfg.architectCommands, e.command, e.run_in_background === true) : null
+    if (consultVia !== null) await consultStarted($, cfg, e.tool_use_id, consultVia)
     const ran = await next(e).finally(() => callLoop.delete(e.tool_use_id))
     const didRun = ran.deny === undefined
+    if (consultVia !== null) {
+      const out = didRun ? (ran.result as { stdout?: unknown } | undefined)?.stdout : undefined
+      await consultEnded($, cfg, typeof out === 'string' ? out : null, e.tool_use_id)
+    }
     // Settle this call's pending ask, if it had one; skip the write (and the redraw) otherwise.
     const g0 = await getGate($)
     const isSettled = settleCheck(g0, e.tool_use_id, didRun) !== g0

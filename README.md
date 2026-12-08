@@ -62,7 +62,7 @@ https://github.com/user-attachments/assets/9ad0fcc3-c81c-427a-a743-f7b6c49f5885
 | Panel | Shows | From |
 | --- | --- | --- |
 | **main** | model, effort, permission mode, request count; a context gauge with compactions (⟲, or ⟲~ when [estimated](#what-is-inferred-not-measured)), measured against the compaction window when the session compacts in a smaller one than the model's (`autoCompactWindow`, or Claude Code's own); cost and the first two rate-limit windows when your plan reports them, with the time to each reset (↻) from 56 columns; the last main-loop request's time to first token | `turn.step`, `session.measure`, `session.compact`, `$.session.usage()` (at each main-loop request, and its local `summary` breakdown, once per model, for the compaction window); the permission mode from `classic.UserPromptSubmit` and `agent.spawn` |
-| **architect** | consults on a timeline, whether one is running, how long the last took; optionally the moment of each consult; the first line of a subagent architect's advice | a spawn of a matching agent type, or a matching server tool in the assistant's rows |
+| **architect** | consults on a timeline, whether one is running, how long the last took; optionally the moment of each consult; the first line of a subagent architect's advice | a spawn of a matching agent type, a matching server tool in the assistant's rows, or a shell command matching `architectCommands` |
 | **gate** | one cell per permission check: green allowed without asking, blue decided by the auto-mode classifier or you and then run, amber pending, red ✗ denied, dim if made inside a subagent. Totals, and a drill-down per tool family with credentials masked | `tool.check`, settled by the `tool.call` around it |
 | **agents** | cards side by side while they fit: the task, type, live context and output tokens, steps, a running clock, `max_tokens` in red. Beyond that, swimlanes on one time axis | `agent.spawn`, `turn.step`, `tool.call`, `turn.complete` |
 | **loops** | model loops that match no card: workflow agents, compactions, memory forks | `turn.step` ids no card claims |
@@ -103,7 +103,7 @@ Flightdeck only watches. Every hook passes its event on unchanged: it never deni
 
 | It sees | Through |
 | --- | --- |
-| every tool call's name and input, and whether it failed | `tool.call` |
+| every tool call's name and input, and whether it failed; for a command matching `architectCommands`, the first line of its output | `tool.call` |
 | every permission verdict | `tool.check` |
 | subagent spawns, their model requests and token usage, and their final answers | `agent.spawn`, `turn.step`, `turn.complete` |
 | your prompts' first 70 characters, for the log | `turn.start` |
@@ -132,6 +132,7 @@ In `/config`, or under `pluginConfigs[<id>].options` in your user `settings.json
 | --- | --- | --- |
 | `architectPattern` | `advisor\|architect` | case-insensitive regex for agent types and server tools that count as the architect |
 | `matchDescriptions` | `false` | also match agent descriptions, not just type names |
+| `architectCommands` | *(empty)* | case-insensitive regex for shell commands that count as consults while they run, such as another agent's CLI (`codex exec\|gemini -p`); the first line of the command's output is the advice. Empty turns it off; background commands are skipped |
 | `architectLabel` | `ARCHITECT` | the architect's name in the pane |
 | `gateLabel` | `GATE` | the permission panel's name |
 | `panels` | `main,architect,gate,agents,loops,receipt,log` | which panels show, in order |

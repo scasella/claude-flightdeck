@@ -102,6 +102,8 @@ const PANELS: readonly Panel[] = ['main', 'architect', 'gate', 'agents', 'loops'
 
 export type Config = {
   architect: RegExp
+  /** Shell commands that count as consults, such as another agent's CLI; null when unset. */
+  architectCommands: RegExp | null
   architectLabel: string
   gateLabel: string
   panels: Panel[]
@@ -124,6 +126,28 @@ const safeRegExp = (source: string, fallback: string) => {
   }
 }
 
+// Off when empty or malformed: a bad pattern must not turn every command into a consult.
+const optionalRegExp = (source: string) => {
+  if (source === '') return null
+  try {
+    return new RegExp(source, 'i')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The consult a shell command opens, named by the text the pattern matched (`agy -p`), or null.
+ * A background command returns as soon as it starts, so it has no answer to wait for and opens none.
+ */
+export const commandConsult = (pattern: RegExp | null, command: unknown, isBackground: boolean) => {
+  if (pattern === null || isBackground || typeof command !== 'string') return null
+  const hit = pattern.exec(command)
+  if (!hit) return null
+  const via = stripControl(hit[0]).replace(/\s+/g, ' ').trim()
+  return via === '' ? 'command' : shorten(via, 24)
+}
+
 /** The plugin's `/config` values, read leniently: anything malformed falls back to the default. */
 export const parseConfig = (o: Readonly<Record<string, unknown>>): Config => {
   const str = (k: string, d: string) => (typeof o[k] === 'string' && o[k] !== '' ? (o[k] as string) : d)
@@ -137,6 +161,7 @@ export const parseConfig = (o: Readonly<Record<string, unknown>>): Config => {
   const cols = typeof o.paneColumns === 'number' && Number.isFinite(o.paneColumns) ? Math.round(o.paneColumns) : 66
   return {
     architect: safeRegExp(str('architectPattern', ''), 'advisor|architect'),
+    architectCommands: optionalRegExp(str('architectCommands', '')),
     architectLabel: str('architectLabel', 'ARCHITECT'),
     gateLabel: str('gateLabel', 'GATE'),
     panels: panels.length > 0 ? [...new Set(panels)] : [...PANELS],

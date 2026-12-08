@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `architectCommands` counts a shell command as a consult while it runs, for an architect you call through its CLI rather than as a subagent, such as `codex exec` or `gemini -p`. The consult is named by the text the pattern matched, and the first line of the command's output is its advice, masked like the rest. Off by default; a malformed pattern leaves it off, and a background command opens no consult because it returns before it has an answer.
+
 ## 0.6.2
 
 - The panel below the agents, the turn receipt, keeps its connector when the agents draw as swimlanes or a card is expanded below them, rather than sitting flush against them. Stacked cards still lead into it with their own merge rail. ([#32](https://github.com/scasella/claude-flightdeck/pull/32), thanks @prabhuSub)
