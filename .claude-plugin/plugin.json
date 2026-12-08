@@ -27,6 +27,12 @@
       "type": "string",
       "default": "advisor|architect"
     },
+    "architectCommands": {
+      "title": "Architect commands",
+      "description": "Regular expression (case-insensitive) for shell commands that count as consults while they run, such as another agent's CLI: codex exec|gemini -p. Empty turns it off; background commands are skipped",
+      "type": "string",
+      "default": ""
+    },
     "architectLabel": {
       "title": "Architect label",
       "description": "Name shown for the architect role",

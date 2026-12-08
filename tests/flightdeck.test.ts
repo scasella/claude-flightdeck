@@ -10,6 +10,7 @@ import {
   COMPACT_TRIES,
   addCard,
   cardsFit,
+  commandConsult,
   cellWidth,
   piecesThatFit,
   afterCompactRead,
@@ -66,6 +67,21 @@ test('redaction masks credentials before anything is stored', () => {
   expect(redact('password=hunter2 ls')).not.toContain('hunter2')
   expect(redact('ls -la src/')).toBe('ls -la src/')
   expect(describeInput('Read', { file_path: 'C:\\Users\\me\\proj\\src\\main.ts' })).toBe('Read → src/main.ts')
+})
+
+test('a shell command matching architectCommands is a consult while it runs, its first output line the advice', { options: { architectCommands: 'codex exec' } }, async ($, on) => {
+  engine(on)
+  const ran = { stdout: '\nShip it once the gate test passes.\nMore detail.', stderr: '', interrupted: false }
+  on('tool.call', () => ({ result: ran }))
+  await $.turn.start({ text: 'get a second opinion', turnId: 'C1' })
+  await $.tool.call({ tool: 'Bash', command: 'codex exec "review" < /dev/null', tool_use_id: 'cx1' })
+  await $.tool.call({ tool: 'Bash', command: 'git status', tool_use_id: 'cx2' })
+  await $.tool.call({ tool: 'Bash', command: 'codex exec "later"', run_in_background: true, tool_use_id: 'cx3' })
+  const ui = await $.ui.mount({ ...pane(64), surface: 'terminal' })
+  expect(await ui.find({ text: /ARCHITECT · on call/ })).toBeDefined()
+  expect(await ui.find({ text: /» Ship it once the gate test passes\./ })).toBeDefined()
+  expect(await ui.find({ text: /^1$/ })).toBeDefined() // one consult: git status and the background run open none
+  await ui.unmount()
 })
 
 // From #35, thanks @ai94iq.
@@ -219,6 +235,26 @@ test('config is read leniently: bad values fall back to defaults', () => {
   expect([c.maxCards, c.layout, c.motion]).toEqual([6, 'auto', false])
   expect([46.4, 12, Number.NaN, '90'].map(n => parseConfig({ paneColumns: n }).paneColumns)).toEqual([46, 40, 66, 66])
   expect(c.panels).toEqual(['log', 'gate'])
+})
+
+test('architectCommands is off unless set, and names a consult by the text it matched', () => {
+  expect(parseConfig({}).architectCommands).toBeNull()
+  expect(parseConfig({ architectCommands: '([' }).architectCommands).toBeNull() // malformed → off, not every command
+  const re = parseConfig({ architectCommands: 'codex exec|gemini -p' }).architectCommands
+  expect(commandConsult(re, 'cd /repo && codex exec "review the diff" < /dev/null', false)).toBe('codex exec')
+  expect(commandConsult(re, 'GEMINI -p   "plan"', false)).toBe('GEMINI -p')
+  expect(commandConsult(re, 'git status', false)).toBeNull()
+  expect(commandConsult(re, 'timeout 600 env CI=1 codex exec "x"', false)).toBe('codex exec')
+  expect(commandConsult(re, 'git status; (cd sub && codex exec "x") | tee log', false)).toBe('codex exec')
+  // Only mentioned, not run: an argument, a commit message, a search.
+  expect(commandConsult(re, "grep -n 'codex exec' README.md", false)).toBeNull()
+  expect(commandConsult(re, 'git commit -m "wire up codex exec"', false)).toBeNull()
+  expect(commandConsult(re, 'echo use gemini -p here', false)).toBeNull()
+  expect(commandConsult(re, `jq '.opts.cmds = "agy -p|codex exec"' settings.json`, false)).toBeNull()
+  expect(commandConsult(re, 'git commit -m "first; codex exec later"', false)).toBeNull()
+  expect(commandConsult(re, 'codex exec "x"', true)).toBeNull() // a background command has no answer to wait for
+  expect(commandConsult(null, 'codex exec "x"', false)).toBeNull()
+  expect(commandConsult(re, undefined, false)).toBeNull()
 })
 
 test('state saved under an older shape still reads', () => {
