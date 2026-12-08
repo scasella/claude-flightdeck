@@ -137,15 +137,49 @@ const optionalRegExp = (source: string) => {
 }
 
 /**
+ * A shell line cut where a command can start: at `;`, `&`, `|`, a newline or `(`, outside quotes,
+ * so `jq '.a | .b'` or `-m "x; y"` stay one piece. Linear in the line.
+ */
+const commandStarts = (line: string): string[] => {
+  const out: string[] = []
+  let quote: string | null = null
+  let from = 0
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i]
+    if (quote !== null) {
+      if (c === '\\' && quote === '"') i += 1
+      else if (c === quote) quote = null
+    } else if (c === '\\') i += 1
+    else if (c === "'" || c === '"') quote = c
+    else if (c === ';' || c === '&' || c === '|' || c === '\n' || c === '(') {
+      out.push(line.slice(from, i))
+      from = i + 1
+    }
+  }
+  out.push(line.slice(from))
+  return out
+}
+
+// Words that run the command after them: `timeout 60 codex exec`, `env A=1 codex exec`, `nohup ...`.
+const LEADS = /^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+|(?:env|nohup|time|command|exec)\s+|timeout\s+(?:-\S+\s+)*\S+\s+)*/
+
+/**
  * The consult a shell command opens, named by the text the pattern matched (`agy -p`), or null.
+ * The pattern must match where a command starts (the start, or after `;`, `&`, `|`, a newline
+ * or a subshell's paren outside quotes, past env assignments and wrappers such as `timeout 60`), so a
+ * command that only mentions the CLI in its arguments, such as a grep or a commit message, opens none.
  * A background command returns as soon as it starts, so it has no answer to wait for and opens none.
  */
 export const commandConsult = (pattern: RegExp | null, command: unknown, isBackground: boolean) => {
   if (pattern === null || isBackground || typeof command !== 'string') return null
-  const hit = pattern.exec(command)
-  if (!hit) return null
-  const via = stripControl(hit[0]).replace(/\s+/g, ' ').trim()
-  return via === '' ? 'command' : shorten(via, 24)
+  for (const segment of commandStarts(command)) {
+    const rest = segment.trimStart().replace(LEADS, '')
+    const hit = pattern.exec(rest)
+    if (!hit || hit.index !== 0) continue
+    const via = stripControl(hit[0]).replace(/\s+/g, ' ').trim()
+    return via === '' ? 'command' : shorten(via, 24)
+  }
+  return null
 }
 
 /** The plugin's `/config` values, read leniently: anything malformed falls back to the default. */

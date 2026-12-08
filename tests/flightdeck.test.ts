@@ -244,6 +244,14 @@ test('architectCommands is off unless set, and names a consult by the text it ma
   expect(commandConsult(re, 'cd /repo && codex exec "review the diff" < /dev/null', false)).toBe('codex exec')
   expect(commandConsult(re, 'GEMINI -p   "plan"', false)).toBe('GEMINI -p')
   expect(commandConsult(re, 'git status', false)).toBeNull()
+  expect(commandConsult(re, 'timeout 600 env CI=1 codex exec "x"', false)).toBe('codex exec')
+  expect(commandConsult(re, 'git status; (cd sub && codex exec "x") | tee log', false)).toBe('codex exec')
+  // Only mentioned, not run: an argument, a commit message, a search.
+  expect(commandConsult(re, "grep -n 'codex exec' README.md", false)).toBeNull()
+  expect(commandConsult(re, 'git commit -m "wire up codex exec"', false)).toBeNull()
+  expect(commandConsult(re, 'echo use gemini -p here', false)).toBeNull()
+  expect(commandConsult(re, `jq '.opts.cmds = "agy -p|codex exec"' settings.json`, false)).toBeNull()
+  expect(commandConsult(re, 'git commit -m "first; codex exec later"', false)).toBeNull()
   expect(commandConsult(re, 'codex exec "x"', true)).toBeNull() // a background command has no answer to wait for
   expect(commandConsult(null, 'codex exec "x"', false)).toBeNull()
   expect(commandConsult(re, undefined, false)).toBeNull()

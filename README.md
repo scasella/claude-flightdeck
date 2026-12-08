@@ -132,7 +132,7 @@ In `/config`, or under `pluginConfigs[<id>].options` in your user `settings.json
 | --- | --- | --- |
 | `architectPattern` | `advisor\|architect` | case-insensitive regex for agent types and server tools that count as the architect |
 | `matchDescriptions` | `false` | also match agent descriptions, not just type names |
-| `architectCommands` | *(empty)* | case-insensitive regex for shell commands that count as consults while they run, such as another agent's CLI (`codex exec\|gemini -p`); the first line of the command's output is the advice. Empty turns it off; background commands are skipped |
+| `architectCommands` | *(empty)* | case-insensitive regex for shell commands that count as consults while they run, such as another agent's CLI (`codex exec\|gemini -p`); it must match where a command starts, not just appear in one; the first line of the command's output is the advice. Empty turns it off; background commands are skipped |
 | `architectLabel` | `ARCHITECT` | the architect's name in the pane |
 | `gateLabel` | `GATE` | the permission panel's name |
 | `panels` | `main,architect,gate,agents,loops,receipt,log` | which panels show, in order |

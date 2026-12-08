@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `architectCommands` counts a shell command as a consult while it runs, for an architect you call through its CLI rather than as a subagent, such as `codex exec` or `gemini -p`. The consult is named by the text the pattern matched, and the first line of the command's output is its advice, masked like the rest. Off by default; a malformed pattern leaves it off, and a background command opens no consult because it returns before it has an answer.
+- `architectCommands` counts a shell command as a consult while it runs, for an architect you call through its CLI rather than as a subagent, such as `codex exec` or `gemini -p`. The consult is named by the text the pattern matched, and the first line of the command's output is its advice, masked like the rest. The pattern counts only where a command starts (outside quotes, past env assignments and wrappers such as `timeout 60`), so a grep, a commit message or a config edit that merely mentions the CLI opens none. Off by default; a malformed pattern leaves it off, and a background command opens no consult because it returns before it has an answer.
 
 ## 0.6.2
 
