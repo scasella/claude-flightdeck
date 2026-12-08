@@ -51,6 +51,9 @@ import {
   cardsFit,
   limitLabel,
   limitOf,
+  limitPace,
+  limitWindowMs,
+  fmtPace,
   fmtResetIn,
   fmtSpeed,
   listOf,
@@ -836,14 +839,16 @@ export const register: Register = (on, options) => {
             )
           : null}
         {u.costUsd !== null || u.limits.length > 0
-          ? line(
-              [
+          ? (() => {
+              const limits = u.limits.slice(0, 2)
+              const pieces = (withPace: (l: (typeof limits)[number]) => boolean): (Piece | null)[] => [
                 u.costUsd !== null ? { spans: [{ text: fmtUsd(u.costUsd), color: C.text }] } : null,
-                ...u.limits.slice(0, 2).map((l, i): Piece => {
+                ...limits.map((l, i): Piece => {
                   const lg = gauge(l.pct, 5)
                   // The time to each reset where the line has room for it: both windows fit from 56 columns,
                   // so a wide pane's half column (59 at 120) has them; a window that doesn't fit is left out.
                   const resetIn = w >= 56 ? fmtResetIn(l.resetsAt, now) : ''
+                  const pace = resetIn && withPace(l) ? limitPace(l, now) : null
                   return {
                     lead: i > 0 ? 1 : u.costUsd !== null ? 2 : 0,
                     spans: [
@@ -851,12 +856,22 @@ export const register: Register = (on, options) => {
                       { text: lg.on, color: l.pct >= 80 ? C.warn : C.main },
                       { text: lg.off, color: C.faint },
                       { text: ` ${Math.round(l.pct)}%${resetIn ? ` ↻${resetIn}` : ''}`, dim: true },
+                      // Red when this pace runs out before the reset, amber close to it.
+                      ...(pace === null ? [] : [{ text: ` ${fmtPace(pace)}`, ...(pace >= 100 ? { color: C.warn } : pace >= 80 ? { color: C.amber } : { dim: true }) }]),
                     ],
                   }
                 }),
-              ],
-              w - 4,
-            )
+              ]
+              // The projection to each reset only where the whole line still fits it: on both windows, else on the
+              // 7-day one (the pace that matters over days), else on none, so it never pushes a window out.
+              const fitsWhole = (ps: (Piece | null)[]) => {
+                const all = ps.filter((p): p is Piece => p !== null)
+                return piecesThatFit(all.map(p => ({ width: widthOf(p), lead: p.lead })), w - 4, 1) === all.length
+              }
+              const sevenDay = (l: { kind: string }) => limitWindowMs(l.kind) === 7 * 86_400_000
+              const tries = [() => true, sevenDay, () => false].map(pieces)
+              return line(tries.find(fitsWhole) ?? tries[tries.length - 1]!, w - 4)
+            })()
           : null}
         {m.speed ? <Text dimColor wrap="truncate">{`last req  ${fmtSpeed(m.speed)}`}</Text> : null}
       </Box>
