@@ -359,6 +359,26 @@ export const fmtResetIn = (resetsAt: number | null | undefined, now: number) => 
   return h > 0 ? `${h}h${String(m % 60).padStart(2, '0')}m` : `${m}m`
 }
 
+/** A rate-limit window's length in ms from its kind: `five_hour` 5 h, `seven_day…` 7 days; null for any other. */
+export const limitWindowMs = (kind: string) =>
+  /five[_ -]?hours?/i.test(kind) ? 5 * 3_600_000 : /seven[_ -]?days?/i.test(kind) ? 7 * 86_400_000 : null
+
+/**
+ * Where a rate-limit window ends up at its reset if use keeps the pace it has had since the window opened:
+ * `pct × window ÷ elapsed`, rounded. Null when the window's length or reset time is unknown, the reset has
+ * passed, or less than a tenth of the window has gone by (an hour into a week, 2% would read 336%).
+ */
+export const limitPace = (l: { kind: string; pct: number; resetsAt?: number | null }, now: number) => {
+  const window = limitWindowMs(l.kind)
+  if (window === null || l.resetsAt === null || l.resetsAt === undefined || l.resetsAt <= now) return null
+  const elapsed = window - (l.resetsAt - now)
+  if (elapsed < window / 10) return null
+  return Math.round((l.pct * window) / elapsed)
+}
+
+/** A projected reading as the pane marks it, `→~99%`; the ~ says it is inferred. Capped at 999. */
+export const fmtPace = (pct: number) => `→~${Math.min(pct, 999)}%`
+
 /** A rate-limit window's short name: `five_hour` → `5h`, `seven_day_opus` → `7d opus`. */
 export const limitLabel = (kind: string) =>
   kind

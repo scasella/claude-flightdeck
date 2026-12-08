@@ -32,6 +32,9 @@ import {
   lanes,
   limitLabel,
   limitOf,
+  limitPace,
+  limitWindowMs,
+  fmtPace,
   logRows,
   marksIn,
   momentOf,
@@ -278,6 +281,23 @@ test('a window keeps its reset time, drawn as the time left', () => {
   expect(limitOf({ kind: 'spend_limit', percentUsed: 1, resetsAt: 'soon' }).resetsAt).toBe(null)
   expect([fmtResetIn(11_400_000, 0), fmtResetIn(25 * 60_000 + 5_000, 0), fmtResetIn(4 * 86_400_000 + 2 * 3_600_000, 0)]).toEqual(['3h10m', '25m', '4d2h'])
   expect([fmtResetIn(null, 0), fmtResetIn(undefined, 0), fmtResetIn(5, 10)]).toEqual(['', '', ''])
+  expect([limitWindowMs('five_hour'), limitWindowMs('seven_day'), limitWindowMs('seven_day_opus'), limitWindowMs('spend_limit')]).toEqual([
+    18_000_000,
+    604_800_000,
+    604_800_000,
+    null,
+  ])
+  const day = 86_400_000
+  // 13% with 6d2h left: 22 h gone, so 13% × 168 ÷ 22 at the reset.
+  expect(limitPace({ kind: 'seven_day', pct: 13, resetsAt: 6 * day + 2 * 3_600_000 }, 0)).toBe(99)
+  expect(limitPace({ kind: 'five_hour', pct: 40, resetsAt: 2.5 * 3_600_000 }, 0)).toBe(80) // half the window gone
+  expect(limitPace({ kind: 'seven_day', pct: 0, resetsAt: 3 * day }, 0)).toBe(0)
+  expect(limitPace({ kind: 'seven_day', pct: 2, resetsAt: 7 * day - 3_600_000 }, 0)).toBe(null) // an hour in: too early
+  expect(limitPace({ kind: 'seven_day', pct: 5, resetsAt: 6.3 * day }, 0)).toBe(50) // a tenth of the window: shown
+  expect(limitPace({ kind: 'spend_limit', pct: 5, resetsAt: day }, 0)).toBe(null)
+  expect(limitPace({ kind: 'seven_day', pct: 5, resetsAt: null }, 0)).toBe(null)
+  expect(limitPace({ kind: 'seven_day', pct: 5, resetsAt: 10 }, 10)).toBe(null)
+  expect([fmtPace(99), fmtPace(1_500)]).toEqual(['→~99%', '→~999%'])
 })
 
 // ---------------------------------------------------------------- drawing
@@ -617,6 +637,34 @@ test('each rate-limit window shows the time to its reset where the main panel ha
   const narrow = await $.ui.mount({ ...pane(40), surface: 'terminal' })
   expect(await narrow.find({ text: /19%/ })).toBeDefined()
   expect(await narrow.find({ text: /↻/ })).toBeUndefined() // no room: the gauges stay whole
+  await narrow.unmount()
+})
+
+test('each rate-limit window projects its use at the reset where the line has room, the 7-day one first', async ($, on) => {
+  engine(on)
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  const at = (ms: number) => new Date(ms).toISOString()
+  await $.session.measure({
+    context: { window: 200_000 },
+    rateLimits: [
+      { kind: 'five_hour', percentUsed: 80, resetsAt: at(65 * 60_000) }, // 3h55m gone: 102% at the reset
+      { kind: 'seven_day', percentUsed: 13, resetsAt: at(6 * 86_400_000 + 2 * 3_600_000) }, // 22 h gone: 99%
+    ],
+    cost: { usd: 12.34 },
+    changed: ['rateLimits', 'cost'],
+  } as never)
+  const wide = await $.ui.mount({ ...pane(90), surface: 'terminal' })
+  expect(await wide.find({ text: /→~102%/ })).toBeDefined()
+  expect(await wide.find({ text: /→~99%/ })).toBeDefined()
+  await wide.unmount()
+  // A wide pane's half column has room for one projection: the 7-day one, and both windows stay.
+  const half = await $.ui.mount({ ...pane(120), surface: 'terminal' })
+  expect(await half.find({ text: /→~99%/ })).toBeDefined()
+  expect(await half.find({ text: /→~102%/ })).toBeUndefined()
+  expect(await half.find({ text: /80% ↻1h05m/ })).toBeDefined()
+  await half.unmount()
+  const narrow = await $.ui.mount({ ...pane(40), surface: 'terminal' })
+  expect(await narrow.find({ text: /→/ })).toBeUndefined()
   await narrow.unmount()
 })
 
