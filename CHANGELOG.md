@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An `advisor` call that never gets a result no longer leaves the architect panel, its connector and the status line on `advising` for the rest of the session. It closes when its turn ends and, if it was the latest consult, the panel says `no result` rather than how long it took. A background architect still runs past the end of the turn. ([#42](https://github.com/scasella/claude-flightdeck/issues/42))
+
 ## 0.6.2
 
 - The panel below the agents, the turn receipt, keeps its connector when the agents draw as swimlanes or a card is expanded below them, rather than sitting flush against them. Stacked cards still lead into it with their own merge rail. ([#32](https://github.com/scasella/claude-flightdeck/pull/32), thanks @prabhuSub)

@@ -31,6 +31,7 @@ import {
   forgetCompactRead,
   knowsMono,
   titleLines,
+  closeUnanswered,
   consultTimeline,
   describeInput,
   redact,
@@ -624,6 +625,8 @@ export const register: Register = (on, options) => {
       })
       await update($, receipt, () => r)
       await update($, main, m => ({ ...normalize(DEFAULT_MAIN, m), isRunning: false }))
+      await update($, architect, x => closeUnanswered(normalize(DEFAULT_ARCHITECT, x)))
+      if (!isAdvising(await getArchitect($))) await update($, turn, x => ({ ...normalize(DEFAULT_TURN, x), isReviewing: false }))
       await refreshStatus($, cfg)
       return done
     }
@@ -889,7 +892,7 @@ export const register: Register = (on, options) => {
             <Text dimColor wrap="truncate">
               {advising
                 ? `consulting since ${fmtClock(lastConsult.at)}`
-                : `last ${fmtDuration(now - (lastConsult.endAt ?? lastConsult.at))} ago · took ${fmtDuration((lastConsult.endAt ?? now) - lastConsult.at)}`}
+                : `last ${fmtDuration(now - (lastConsult.endAt ?? lastConsult.at))} ago · ${lastConsult.isUnanswered ? 'no result' : `took ${fmtDuration((lastConsult.endAt ?? now) - lastConsult.at)}`}`}
             </Text>
           ) : (
             <Text dimColor>not consulted yet</Text>
