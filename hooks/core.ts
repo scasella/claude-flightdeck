@@ -492,6 +492,12 @@ export const endConsult = (a: Architect, at: number, advice: string | null, id?:
   }
 }
 
+/** Closes the consults still open as the main turn ends: no result reaches them now. Background architects (`ids`) run on. */
+export const closeUnanswered = (a: Architect): Architect => ({
+  ...a,
+  consults: a.consults.map(c => (c.endAt === null && !a.ids.includes(c.id) ? { ...c, endAt: c.at, isUnanswered: true } : c)),
+})
+
 export const isAdvising = (a: Architect) => a.consults.some(c => c.endAt === null)
 
 /** A one-row timeline of consults across `width` cells: ◆ a consult, ━ while it ran. */

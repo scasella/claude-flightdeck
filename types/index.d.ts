@@ -43,7 +43,8 @@ export type Usage = {
   hasFill: boolean
 }
 
-export type Consult = { id: string; at: number; endAt: number | null; moment: Moment; via: string }
+/** `isUnanswered`: its turn ended with no result, so when it stopped is unknown and `endAt` is only its start. */
+export type Consult = { id: string; at: number; endAt: number | null; moment: Moment; via: string; isUnanswered?: boolean }
 
 export type Architect = { consults: Consult[]; ids: string[]; seen: string[]; lastAdvice: string }
 

@@ -539,6 +539,66 @@ test('a consult whose start and result share one row closes, and its review flag
   await ui.unmount()
 })
 
+test('an advisor call with no result closes with its turn, claims no duration, and later consults are unaffected', async ($, on) => {
+  engine(on)
+  on('tool.call', () => ({ result: {}, text: 'ok' }))
+  const row = (content: unknown[]) =>
+    $.session
+      .append({
+        message: { type: 'assistant', role: 'assistant', content: content as never },
+        door: 'response',
+        origin: { kind: 'model', model: 'claude-opus-5-5' } as never,
+        uuid: `u${++spawnN}`,
+      })
+      .catch(() => undefined) // the test has no transcript to store rows in
+  await $.turn.start({ text: 'go', turnId: 'NR1' })
+  // An edit first, so the consult is inferred as "before done" and sets the review flag.
+  await $.tool.call({ tool: 'Edit', file_path: '/x.ts', old_string: 'a', new_string: 'b' } as never)
+  await row([{ type: 'server_tool_use', id: 'srvLost', name: 'advisor', input: {} }])
+  const mid = await $.ui.mount({ ...pane(64), surface: 'terminal' })
+  expect(await mid.find({ text: /ARCHITECT · advising/ })).toBeDefined()
+  expect(await mid.find({ text: /reviewing before done/ })).toBeDefined()
+  await mid.unmount()
+
+  await $.turn.complete({ answer: '', durationMs: 10, isAborted: false, turnId: 'NR1', reason: 'answer' })
+  const after = await $.ui.mount({ ...pane(64), surface: 'terminal' })
+  expect(await after.find({ text: /ARCHITECT · on call/ })).toBeDefined()
+  expect(await after.find({ text: /ago · no result/ })).toBeDefined()
+  expect(await after.find({ text: /took/ })).toBeUndefined()
+  expect(await after.find({ text: /reviewing before done/ })).toBeUndefined()
+  await after.unmount()
+
+  await $.turn.start({ text: 'again', turnId: 'NR2' })
+  await row([{ type: 'server_tool_use', id: 'srvBack', name: 'advisor', input: {} }])
+  await row([{ type: 'advisor_tool_result', tool_use_id: 'srvBack', content: { type: 'advisor_redacted_result' } }])
+  const next = await $.ui.mount({ ...pane(64), surface: 'terminal' })
+  expect(await next.find({ text: /ARCHITECT · on call/ })).toBeDefined()
+  expect(await next.find({ text: /ago · took/ })).toBeDefined()
+  expect(await next.find({ text: /^2$/ })).toBeDefined()
+  await next.unmount()
+})
+
+test('a background architect outlasts the main turn: its consult stays open until its own turn completes', async ($, on) => {
+  engine(on)
+  on('tool.call', () => ({ result: {}, text: 'ok' }))
+  on('agent.spawn', () => ({ model: 'claude-fable-5', agentId: 'bg1' }))
+  await $.turn.start({ text: 'review it', turnId: 'BG1' })
+  await $.tool.call({ tool: 'Edit', file_path: '/x.ts', old_string: 'a', new_string: 'b' } as never) // sets the review flag
+  await $.agent.spawn(spawn('fable-advisor:fable-advisor', 'final review'))
+  await $.turn.complete({ answer: 'waiting', durationMs: 10, isAborted: false, turnId: 'BG1', reason: 'answer' })
+  const mid = await $.ui.mount({ ...pane(64), surface: 'terminal' })
+  expect(await mid.find({ text: /ARCHITECT · advising/ })).toBeDefined()
+  expect(await mid.find({ text: /reviewing before done/ })).toBeDefined()
+  await mid.unmount()
+
+  await $.turn.complete({ answer: 'Ship it.', durationMs: 10, isAborted: false, turnId: 'BG2', agentId: 'bg1', reason: 'answer' })
+  const after = await $.ui.mount({ ...pane(64), surface: 'terminal' })
+  expect(await after.find({ text: /ARCHITECT · on call/ })).toBeDefined()
+  expect(await after.find({ text: /ago · took/ })).toBeDefined()
+  expect(await after.find({ text: /reviewing before done/ })).toBeUndefined()
+  await after.unmount()
+})
+
 test('with no architect anywhere, the panel, legend entry and status field stay hidden', async ($, on) => {
   engine(on)
   const ui = await $.ui.mount({ ...pane(64), surface: 'terminal' })
